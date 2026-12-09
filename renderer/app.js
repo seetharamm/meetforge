@@ -300,14 +300,15 @@
         if (!id) return;
         await window.meetforge.pickSource(id);
       }
+      if (window.meetforge) await window.meetforge.hideFromCapture(true);
       S.screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       S.screenVideo.srcObject = S.screen; await S.screenVideo.play();
       S.screen.getVideoTracks()[0].onended = stopShare;
       S.sharing = true; refreshButtons(); broadcastState();
       if (S.outTrack) S.outTrack.contentHint = 'detail';
-    } catch (e) { toast('Screen share cancelled'); } finally { S.picking = false; }
+    } catch (e) { toast('Screen share cancelled'); if (window.meetforge) window.meetforge.hideFromCapture(false); } finally { S.picking = false; }
   }
-  function stopShare() { if (S.screen) S.screen.getTracks().forEach((t) => t.stop()); S.screen = null; S.sharing = false; if (S.outTrack) S.outTrack.contentHint = 'motion'; refreshButtons(); broadcastState(); }
+  function stopShare() { if (S.screen) S.screen.getTracks().forEach((t) => t.stop()); S.screen = null; S.sharing = false; if (window.meetforge) window.meetforge.hideFromCapture(false); if (S.outTrack) S.outTrack.contentHint = 'motion'; refreshButtons(); broadcastState(); }
   $('bShare').onclick = () => (S.sharing ? stopShare() : startShare());
   $('stopShare').onclick = stopShare;
 

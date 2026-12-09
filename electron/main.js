@@ -64,6 +64,8 @@ app.whenReady().then(() => {
       .sort((a, b) => b.id.startsWith('screen:') - a.id.startsWith('screen:'))
       .map((s) => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL() }));
   });
+  // Keeps MeetForge out of screen captures so sharing the whole screen doesn't show an endless mirror of itself.
+  ipcMain.handle('hide-from-capture', (_e, on) => win.setContentProtection(!!on));
   ipcMain.handle('pick-source', (_e, id) => { pendingSource = id; });
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
     const list = await desktopCapturer.getSources({ types: ['screen', 'window'] });
