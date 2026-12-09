@@ -3,3 +3,4 @@ dist/
 out/
 wasm/effects.wasm
 .DS_Store
+renderer/vendor/

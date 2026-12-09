@@ -25,7 +25,9 @@ The first app instance hosts signaling at `ws://<its-LAN-IP>:3478` (shown in the
 - Live preview with mic level meter and low-light hint
 - WebAssembly effects: blur, brighten, mono, sepia, invert
 - Auto grid layout, active-speaker highlight, mute/hand indicators
-- Screen/window sharing with a source picker
+- **Virtual backgrounds**: blur, 4 built-in scenes or your own image (MediaPipe selfie segmentation, WASM; model loads on first use)
+- **AI noise cancellation**: RNNoise (WASM in an AudioWorklet), toggle with the 🔇 AI button
+- Screen/window sharing with a source picker, presenter layout, webcam bubble, "Stop sharing" bar (system audio is not shared)
 - Chat and participants list
 - Dark glass UI with animated background
 
@@ -34,6 +36,7 @@ The first app instance hosts signaling at `ws://<its-LAN-IP>:3478` (shown in the
 | Script | Purpose |
 |---|---|
 | `npm start` | Build wasm + run Electron |
+| `npm run build:vendor` | Copy MediaPipe + RNNoise assets into `renderer/vendor/` (git-ignored, ~32 MB) |
 | `npm run build:wasm` | Compile `wasm/effects.wat` → `effects.wasm` |
 | `npm test` | All tests (WASM modules + signaling) |
 | `npm run test:wasm` | Per-module WASM tests only |

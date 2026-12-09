@@ -1,11 +1,35 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, protocol, net } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const { createSignalingServer } = require('../server/signaling');
 
 const PORT = Number(process.env.MEETFORGE_PORT || 3478);
+const ROOT = path.join(__dirname, '..');
 let server;
+
+// app:// gives the renderer a real origin so fetch(), ES modules, WASM and AudioWorklets work (file:// blocks them).
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+]);
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.wasm': 'application/wasm', '.tflite': 'application/octet-stream', '.json': 'application/json',
+};
+
+function serveApp(req) {
+  const rel = decodeURIComponent(new URL(req.url).pathname);
+  const file = path.normalize(path.join(ROOT, rel));
+  const allowed = ['renderer', 'wasm'].some((d) => file.startsWith(path.join(ROOT, d) + path.sep));
+  if (!allowed) return new Response('Forbidden', { status: 403 });
+  return net.fetch(pathToFileURL(file).toString()).then((res) => new Response(res.body, {
+    status: res.status,
+    headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' },
+  }));
+}
 
 function lanAddresses() {
   return Object.values(os.networkInterfaces()).flat()
@@ -19,10 +43,11 @@ function createWindow() {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.loadURL('app://meetforge/renderer/index.html');
 }
 
 app.whenReady().then(() => {
+  protocol.handle('app', serveApp);
   try { server = createSignalingServer({ port: PORT }); }
   catch (e) { console.error('signaling failed', e); }
 

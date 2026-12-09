@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:* data: blob:" />
   <title>MeetForge</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -21,8 +21,14 @@
       <div class="toggles">
         <button id="lMic" class="round on" title="Microphone"></button>
         <button id="lCam" class="round on" title="Camera"></button>
+        <button id="lNc" class="round on" title="AI noise cancellation"></button>
       </div>
+      <div class="chip-label">Effects</div>
       <div class="chips" id="effectChips"></div>
+      <div class="chip-label">Background</div>
+      <div class="chips" id="bgChips"></div>
+      <input id="bgFile" type="file" accept="image/*" hidden />
+      <p class="hint" id="modelHint" hidden></p>
       <p class="hint" id="lightHint" hidden>It looks dark — try the “Brighten” effect.</p>
     </section>
 
@@ -45,6 +51,7 @@
       <div class="stats"><span id="clock">00:00</span><span id="fps"></span></div>
     </header>
 
+    <div id="shareBar" class="sharebar" hidden><span>● You're sharing your screen</span><button id="stopShare">Stop sharing</button></div>
     <div class="stage">
       <div id="grid" class="grid" data-n="1"></div>
       <aside id="panel" class="panel" hidden>
@@ -62,6 +69,8 @@
         <button id="bMic" class="ctl" title="Mute (M)"></button>
         <button id="bCam" class="ctl" title="Camera (V)"></button>
         <select id="bFx" class="fx" title="Video effect"></select>
+        <select id="bBg" class="fx" title="Background"></select>
+        <button id="bNc" class="ctl" title="AI noise cancellation"></button>
       </div>
       <div class="group">
         <button id="bShare" class="ctl" title="Share screen"></button>

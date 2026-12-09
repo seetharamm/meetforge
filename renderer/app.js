@@ -22,6 +22,75 @@
   S.screenVideo.muted = true; S.screenVideo.playsInline = true;
   const ctx = S.out.getContext('2d', { willReadFrequently: true });
 
+  // ---- virtual backgrounds (MediaPipe selfie segmentation, runs as WASM; blur uses our own WASM module)
+  const W = 640, H = 360, SW = 256, SH = 144;
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const work = mk(W, H), person = mk(W, H), small = mk(SW, SH), maskC = mk(SW, SH), bgBlur = mk(320, 180);
+  const wctx = work.getContext('2d'), pctx = person.getContext('2d'), sctx = small.getContext('2d', { willReadFrequently: true });
+  const mctx = maskC.getContext('2d'), bctx = bgBlur.getContext('2d', { willReadFrequently: true });
+  const maskImg = mctx.createImageData(SW, SH);
+  const BGS = [['none', 'None'], ['blur', 'Blur'], ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['studio', 'Studio'], ['custom', 'Upload…']];
+  const bgCache = {};
+  S.bg = 'none'; S.seg = null; S.segState = 'idle'; S.hasMask = false;
+
+  function makeBg(key) {
+    if (bgCache[key]) return bgCache[key];
+    const c = mk(W, H), g = c.getContext('2d');
+    const grad = (stops, x1 = 0, y1 = 0, x2 = W, y2 = H) => { const l = g.createLinearGradient(x1, y1, x2, y2); stops.forEach(([o, col]) => l.addColorStop(o, col)); g.fillStyle = l; g.fillRect(0, 0, W, H); };
+    const glow = (x, y, r, col) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col); rg.addColorStop(1, 'transparent'); g.fillStyle = rg; g.fillRect(0, 0, W, H); };
+    if (key === 'aurora') { grad([[0, '#0b1026'], [1, '#1b0f3a']]); glow(180, 120, 260, 'rgba(34,211,238,.55)'); glow(470, 220, 280, 'rgba(124,92,255,.55)'); glow(330, 330, 200, 'rgba(52,211,153,.35)'); }
+    else if (key === 'sunset') { grad([[0, '#ff7a59'], [.55, '#c2417a'], [1, '#3a1c71']], 0, 0, 0, H); glow(320, 250, 180, 'rgba(255,214,102,.8)'); }
+    else if (key === 'ocean') { grad([[0, '#a7e8ff'], [.5, '#2b8fd8'], [1, '#0b2a5b']], 0, 0, 0, H); glow(520, 60, 120, 'rgba(255,255,255,.6)'); }
+    else if (key === 'studio') { grad([[0, '#20232e'], [1, '#12141b']]); g.fillStyle = 'rgba(255,255,255,.05)'; for (let x = 40; x < W; x += 90) g.fillRect(x, 0, 36, H); glow(320, 0, 330, 'rgba(255,255,255,.18)'); }
+    else grad([[0, '#222'], [1, '#111']]);
+    return (bgCache[key] = c);
+  }
+
+  async function ensureSegmenter() {
+    if (S.seg || S.segState === 'loading') return !!S.seg;
+    S.segState = 'loading'; showModelHint('Loading background model…');
+    try {
+      const mp = await import('./vendor/mediapipe/vision_bundle.mjs');
+      const files = await mp.FilesetResolver.forVisionTasks(new URL('./vendor/mediapipe/wasm', location.href).href);
+      const opts = (delegate) => ({ baseOptions: { modelAssetPath: new URL('./models/selfie_segmenter.tflite', location.href).href, delegate }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false });
+      try { S.seg = await mp.ImageSegmenter.createFromOptions(files, opts('GPU')); }
+      catch { S.seg = await mp.ImageSegmenter.createFromOptions(files, opts('CPU')); }
+      S.segState = 'ready'; showModelHint('');
+    } catch (e) {
+      console.error('segmenter', e); S.segState = 'error'; S.bg = 'none'; buildChips();
+      showModelHint('Background model failed to load: ' + e.message);
+    }
+    return !!S.seg;
+  }
+  function showModelHint(t) { const el = $('modelHint'); el.textContent = t; el.hidden = !t; }
+
+  function updateMask() {
+    S.seg.segmentForVideo(small, performance.now(), (res) => {
+      const f = res.confidenceMasks[0].getAsFloat32Array(), d = maskImg.data;
+      for (let i = 0; i < f.length; i++) {
+        const t = Math.min(1, Math.max(0, (f[i] - 0.35) / 0.4)); // soft threshold removes halo
+        d[i * 4 + 3] = t * t * (3 - 2 * t) * 255;
+      }
+      mctx.putImageData(maskImg, 0, 0); S.hasMask = true;
+    });
+  }
+
+  function compositeBackground() {
+    wctx.drawImage(S.rawVideo, 0, 0, W, H);
+    sctx.drawImage(S.rawVideo, 0, 0, SW, SH);
+    try { updateMask(); } catch (e) { console.error(e); S.bg = 'none'; S.seg = null; S.segState = 'error'; buildChips(); return false; }
+    if (!S.hasMask) return false;
+    pctx.globalCompositeOperation = 'copy'; pctx.drawImage(work, 0, 0);
+    pctx.globalCompositeOperation = 'destination-in'; pctx.filter = 'blur(1.2px)'; pctx.drawImage(maskC, 0, 0, W, H); pctx.filter = 'none';
+    if (S.bg === 'blur') {
+      bctx.drawImage(work, 0, 0, 320, 180);
+      const im = bctx.getImageData(0, 0, 320, 180); S.fx.apply('blur', im, { radius: 6 }); bctx.putImageData(im, 0, 0);
+      ctx.drawImage(bgBlur, 0, 0, W, H);
+    } else ctx.drawImage(S.bg === 'custom' && S.customBg ? S.customBg : makeBg(S.bg), 0, 0, W, H);
+    ctx.drawImage(person, 0, 0);
+    return true;
+  }
+
   const toast = (t) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600); };
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
   const hue = (n) => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
@@ -30,7 +99,7 @@
   let ac; const analysers = new Map();
   function watchAudio(key, stream, onLevel) {
     if (!stream || !stream.getAudioTracks().length) return;
-    ac = ac || new AudioContext();
+    ac = ac || new AudioContext({ sampleRate: 48000 });
     const a = ac.createAnalyser(); a.fftSize = 512;
     ac.createMediaStreamSource(stream).connect(a);
     analysers.set(key, { a, buf: new Uint8Array(a.fftSize), onLevel });
@@ -63,12 +132,20 @@
       const sc = Math.min(1, 1280 / S.screenVideo.videoWidth);
       setSize(Math.round(S.screenVideo.videoWidth * sc), Math.round(S.screenVideo.videoHeight * sc));
       ctx.drawImage(S.screenVideo, 0, 0, S.out.width, S.out.height);
+      if (S.hasVideo && S.cam && S.rawVideo.videoWidth) { // webcam bubble over the shared screen
+        const r = Math.round(S.out.height * 0.12), cx = r + 18, cy = S.out.height - r - 18;
+        const vw = S.rawVideo.videoWidth, vh = S.rawVideo.videoHeight, s = Math.min(vw, vh);
+        ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
+        ctx.drawImage(S.rawVideo, (vw - s) / 2, (vh - s) / 2, s, s, cx - r, cy - r, r * 2, r * 2); ctx.restore();
+        ctx.lineWidth = 4; ctx.strokeStyle = '#7c5cff'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+      }
     } else if (S.hasVideo && S.cam && S.rawVideo.videoWidth) {
-      setSize(640, 360);
-      ctx.drawImage(S.rawVideo, 0, 0, 640, 360);
+      setSize(W, H);
+      const composed = S.bg !== 'none' && S.seg && compositeBackground();
+      if (!composed) ctx.drawImage(S.rawVideo, 0, 0, W, H);
       const needFx = S.effect !== 'none', checkLight = tick % 45 === 0;
       if (needFx || checkLight) {
-        const img = ctx.getImageData(0, 0, 640, 360);
+        const img = ctx.getImageData(0, 0, W, H);
         if (checkLight) {
           const l = S.fx.avgLuma(img), dark = l < 55;
           $('lightHint').hidden = !(dark && S.effect === 'none');
@@ -86,8 +163,36 @@
     if (S.joined) { const s = Math.floor((Date.now() - S.startedAt) / 1000); $('clock').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
   }, 1000);
 
+  // ---- AI noise cancellation (RNNoise compiled to WASM, running in an AudioWorklet)
+  S.nc = true; S.ncReady = false;
+  async function setupNoise(track) {
+    try {
+      ac = ac || new AudioContext({ sampleRate: 48000 });
+      const rn = await import('./vendor/rnnoise/index.js');
+      const wasmBinary = await rn.loadRnnoise({ url: new URL('./vendor/rnnoise/rnnoise.wasm', location.href).href, simdUrl: new URL('./vendor/rnnoise/rnnoise_simd.wasm', location.href).href });
+      await ac.audioWorklet.addModule(new URL('./vendor/rnnoise/workletProcessor.js', location.href).href);
+      const src = ac.createMediaStreamSource(new MediaStream([track]));
+      const node = new rn.RnnoiseWorkletNode(ac, { wasmBinary, maxChannels: 1 });
+      const dest = ac.createMediaStreamDestination();
+      S.ncNodes = { src, node, dest }; S.ncReady = true;
+      applyNoise();
+      return dest.stream.getAudioTracks()[0];
+    } catch (e) { console.error('rnnoise', e); S.ncReady = false; S.nc = false; return null; }
+  }
+  function applyNoise() {
+    const n = S.ncNodes; if (!n) return;
+    n.src.disconnect(); n.node.disconnect();
+    if (S.nc) { n.src.connect(n.node); n.node.connect(n.dest); } else n.src.connect(n.dest);
+    if (ac.state !== 'running') ac.resume();
+  }
+  function toggleNc() {
+    if (!S.ncReady) return toast('AI noise cancellation unavailable');
+    S.nc = !S.nc; applyNoise(); refreshButtons(); toast(S.nc ? 'AI noise cancellation on' : 'Noise cancellation off');
+  }
+  $('lNc').onclick = $('bNc').onclick = toggleNc;
+
   async function getMedia() {
-    const tries = [{ video: { width: 1280, height: 720 }, audio: { echoCancellation: true, noiseSuppression: true } }, { audio: true }, { video: true }];
+    const tries = [{ video: { width: 1280, height: 720 }, audio: { echoCancellation: true, noiseSuppression: false } }, { audio: true }, { video: true }];
     for (const c of tries) {
       try { return await navigator.mediaDevices.getUserMedia(c); } catch { /* try next */ }
     }
@@ -110,11 +215,17 @@
       const v = S.raw.getVideoTracks()[0], a = S.raw.getAudioTracks()[0];
       S.hasVideo = !!v; S.hasAudio = !!a; S.audioTrack = a || null;
       if (v) { S.rawVideo.srcObject = new MediaStream([v]); await S.rawVideo.play().catch(() => {}); }
-      if (a) watchAudio('local', S.raw, (l) => { $('meterBar').style.height = Math.min(100, l * 400) + '%'; if (S.joined) setSpeaking('local', S.mic && l > 0.04); });
+      if (a) {
+        const clean = await setupNoise(a);
+        if (clean) S.audioTrack = clean;
+        else a.applyConstraints({ noiseSuppression: true }).catch(() => {});
+      }
+      if (S.audioTrack) watchAudio('local', new MediaStream([S.audioTrack]), (l) => { $('meterBar').style.height = Math.min(100, l * 400) + '%'; if (S.joined) setSpeaking('local', S.mic && l > 0.04); });
     }
     if (!S.hasVideo) { S.cam = false; toast('No camera found — joining with an avatar'); }
     if (!S.hasAudio) S.mic = false;
     S.outStream = S.out.captureStream(30);
+    S.outTrack = S.outStream.getVideoTracks()[0];
     if (S.audioTrack) S.outStream.addTrack(S.audioTrack);
     buildChips(); refreshButtons();
   }
@@ -122,7 +233,25 @@
   function buildChips() {
     $('effectChips').innerHTML = FX.map(([k, l]) => `<button class="chip${k === S.effect ? ' active' : ''}" data-fx="${k}">${l}</button>`).join('');
     $('bFx').innerHTML = FX.map(([k, l]) => `<option value="${k}"${k === S.effect ? ' selected' : ''}>✨ ${l}</option>`).join('');
+    $('bgChips').innerHTML = BGS.map(([k, l]) => `<button class="chip${k === S.bg ? ' active' : ''}" data-bg="${k}">${l}</button>`).join('');
+    $('bBg').innerHTML = BGS.map(([k, l]) => `<option value="${k}"${k === S.bg ? ' selected' : ''}>🖼 ${l}</option>`).join('');
   }
+  async function setBg(k) {
+    if (k === 'custom') {
+      $('bgFile').value = ''; $('bgFile').click(); buildChips(); return;
+    }
+    S.bg = k; buildChips();
+    if (k !== 'none') { const ok = await ensureSegmenter(); if (!ok) toast('Virtual background unavailable'); }
+  }
+  $('bgFile').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => { S.customBg = img; setBg2('custom'); };
+    img.src = URL.createObjectURL(f);
+  };
+  async function setBg2(k) { S.bg = k; buildChips(); if (!(await ensureSegmenter())) toast('Virtual background unavailable'); }
+  $('bgChips').onclick = (e) => { const k = e.target.dataset.bg; if (k) setBg(k); };
+  $('bBg').onchange = (e) => setBg(e.target.value);
   $('effectChips').onclick = (e) => { const k = e.target.dataset.fx; if (k) setEffect(k); };
   $('bFx').onchange = (e) => setEffect(e.target.value);
   function setEffect(k) { S.effect = k; S.lightWarned = false; buildChips(); }
@@ -130,6 +259,7 @@
   function refreshButtons() {
     const set = (id, on, iconOn, iconOff) => { const b = $(id); b.innerHTML = on ? iconOn : iconOff; b.classList.toggle('off', !on); };
     set('lMic', S.mic, ICON.mic, ICON.micOff); set('lCam', S.cam, ICON.cam, ICON.camOff);
+    for (const id of ['lNc', 'bNc']) { const b = $(id); b.textContent = S.nc ? '🔇 AI' : '🔈 AI'; b.classList.toggle('off', !S.nc); b.title = 'AI noise cancellation: ' + (S.nc ? 'on' : 'off'); }
     set('bMic', S.mic, ICON.mic, ICON.micOff); set('bCam', S.cam, ICON.cam, ICON.camOff);
     $('bShare').innerHTML = ICON.share; $('bShare').classList.toggle('on', S.sharing);
     $('bHand').innerHTML = ICON.hand; $('bHand').classList.toggle('on', S.hand);
@@ -163,10 +293,12 @@
       S.screenVideo.srcObject = S.screen; await S.screenVideo.play();
       S.screen.getVideoTracks()[0].onended = stopShare;
       S.sharing = true; refreshButtons(); broadcastState();
+      if (S.outTrack) S.outTrack.contentHint = 'detail';
     } catch (e) { toast('Screen share cancelled'); }
   }
-  function stopShare() { if (S.screen) S.screen.getTracks().forEach((t) => t.stop()); S.screen = null; S.sharing = false; refreshButtons(); broadcastState(); }
+  function stopShare() { if (S.screen) S.screen.getTracks().forEach((t) => t.stop()); S.screen = null; S.sharing = false; if (S.outTrack) S.outTrack.contentHint = 'motion'; refreshButtons(); broadcastState(); }
   $('bShare').onclick = () => (S.sharing ? stopShare() : startShare());
+  $('stopShare').onclick = stopShare;
 
   // ---- tiles & people
   function addTile(id, name, local) {
@@ -187,7 +319,14 @@
     p.pc && p.pc.close(); p.tile.remove(); analysers.delete(id); S.peers.delete(id);
     layout(); renderPeople(); toast(`${p.name} left`);
   }
-  function layout() { $('grid').dataset.n = $('grid').children.length; }
+  function layout() {
+    const g = $('grid'); g.dataset.n = g.children.length;
+    const pres = [...S.peers.values()].find((p) => p.sharing);
+    g.classList.toggle('presenting', !!pres && g.children.length > 1);
+    g.style.setProperty('--others', Math.max(1, g.children.length - 1));
+    for (const p of S.peers.values()) p.tile.classList.toggle('presenter', p === pres);
+    $('shareBar').hidden = !S.sharing;
+  }
   function setSpeaking(id, on) { const p = S.peers.get(id); if (p && p.speaking !== on) { p.speaking = on; p.tile.classList.toggle('speaking', on); } }
 
   function renderPeople() {
@@ -216,7 +355,7 @@
   // ---- networking
   const sig = (m) => S.ws && S.ws.readyState === 1 && S.ws.send(JSON.stringify(m));
   const myState = () => ({ hand: S.hand, mic: S.mic, cam: S.cam, sharing: S.sharing });
-  function broadcastState() { sig({ type: 'state', data: myState() }); const me = S.peers.get('local'); if (me) { Object.assign(me, myState()); renderPeople(); } }
+  function broadcastState() { sig({ type: 'state', data: myState() }); const me = S.peers.get('local'); if (me) { Object.assign(me, myState()); renderPeople(); } layout(); }
 
   function makePeer(id, name) {
     const p = S.peers.get(id) || addTile(id, name, false);
@@ -266,7 +405,7 @@
         const was = p.hand; Object.assign(p, m.data);
         p.tile.classList.toggle('m', p.mic === false); p.tile.classList.toggle('hand-up', !!p.hand);
         if (p.hand && !was) toast(`${p.name} raised a hand ✋`);
-        renderPeople(); break;
+        layout(); renderPeople(); break;
       }
     }
   }
