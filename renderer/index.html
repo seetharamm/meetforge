@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*" />
+  <title>MeetForge</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg"><i></i><i></i><i></i></div>
+  <div class="drag"></div>
+
+  <!-- Lobby -->
+  <main id="lobby" class="lobby">
+    <section class="card preview-card">
+      <div class="preview"><canvas id="previewCanvas" width="640" height="360"></canvas>
+        <div class="meter"><b id="meterBar"></b></div>
+        <div class="badge" id="wasmBadge">WASM</div>
+      </div>
+      <div class="toggles">
+        <button id="lMic" class="round on" title="Microphone"></button>
+        <button id="lCam" class="round on" title="Camera"></button>
+      </div>
+      <div class="chips" id="effectChips"></div>
+      <p class="hint" id="lightHint" hidden>It looks dark — try the “Brighten” effect.</p>
+    </section>
+
+    <section class="card join-card">
+      <div class="logo"><span>◐</span> MeetForge</div>
+      <h1>Ready to join?</h1>
+      <label>Your name<input id="name" placeholder="Jane Doe" maxlength="40" autocomplete="off" /></label>
+      <label>Room<input id="room" placeholder="team-standup" maxlength="64" autocomplete="off" /></label>
+      <label>Server <small id="lanHint"></small><input id="server" autocomplete="off" /></label>
+      <button id="join" class="primary">Join meeting</button>
+      <p class="err" id="joinErr"></p>
+      <p class="hint">Video runs peer-to-peer. Effects are processed locally with WebAssembly.</p>
+    </section>
+  </main>
+
+  <!-- Meeting -->
+  <main id="meeting" class="meeting" hidden>
+    <header class="topbar">
+      <div class="room"><span id="roomName"></span><button id="copyRoom" class="ghost" title="Copy invite">Copy invite</button></div>
+      <div class="stats"><span id="clock">00:00</span><span id="fps"></span></div>
+    </header>
+
+    <div class="stage">
+      <div id="grid" class="grid" data-n="1"></div>
+      <aside id="panel" class="panel" hidden>
+        <div class="tabs"><button data-tab="chat" class="active">Chat</button><button data-tab="people">People</button></div>
+        <div id="chatView" class="view">
+          <div id="messages" class="messages"></div>
+          <form id="chatForm"><input id="chatInput" placeholder="Send a message" autocomplete="off" /><button class="primary">Send</button></form>
+        </div>
+        <ul id="people" class="view people" hidden></ul>
+      </aside>
+    </div>
+
+    <footer class="controls">
+      <div class="group">
+        <button id="bMic" class="ctl" title="Mute (M)"></button>
+        <button id="bCam" class="ctl" title="Camera (V)"></button>
+        <select id="bFx" class="fx" title="Video effect"></select>
+      </div>
+      <div class="group">
+        <button id="bShare" class="ctl" title="Share screen"></button>
+        <button id="bHand" class="ctl" title="Raise hand"></button>
+        <button id="bChat" class="ctl" title="Chat & people"></button>
+      </div>
+      <button id="bLeave" class="ctl leave" title="Leave"></button>
+    </footer>
+  </main>
+
+  <div id="picker" class="modal" hidden>
+    <div class="dialog"><h2>Choose what to share</h2><div id="sources" class="sources"></div>
+      <button id="pickCancel" class="ghost">Cancel</button></div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="effects.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

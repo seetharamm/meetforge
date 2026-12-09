@@ -1,0 +1,26 @@
+{
+  "name": "meetforge",
+  "version": "1.0.0",
+  "description": "Video conferencing desktop app: WebRTC + WebAssembly video effects + Electron",
+  "main": "electron/main.js",
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.js",
+    "start": "npm run build:wasm && electron .",
+    "server": "node server/signaling.js",
+    "test": "npm run build:wasm && node --test test/",
+    "dist": "npm run build:wasm && electron-builder"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "wabt": "^1.0.36"
+  },
+  "build": {
+    "appId": "com.meetforge.app",
+    "productName": "MeetForge",
+    "files": ["electron/**", "renderer/**", "server/**", "wasm/effects.wasm", "package.json"]
+  }
+}
