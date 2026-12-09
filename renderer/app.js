@@ -281,7 +281,7 @@
       if (window.meetforge) {
         const list = await window.meetforge.sources();
         const id = await new Promise((res) => {
-          $('sources').innerHTML = list.map((s) => `<button class="src" data-id="${s.id}"><img src="${s.thumb}"><span>${s.name.replace(/</g, '&lt;')}</span></button>`).join('');
+          $('sources').innerHTML = list.map((s, i) => `${i === 0 || s.screen !== list[i - 1].screen ? `<div class="srchead">${s.screen ? 'Entire screen' : 'Windows'}</div>` : ''}<button class="src" data-id="${s.id}"><img src="${s.thumb}"><span>${s.name.replace(/</g, '&lt;')}</span></button>`).join('');
           $('picker').hidden = false;
           $('sources').onclick = (e) => { const b = e.target.closest('.src'); if (b) { $('picker').hidden = true; res(b.dataset.id); } };
           $('pickCancel').onclick = () => { $('picker').hidden = true; res(null); };

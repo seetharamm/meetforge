@@ -103,7 +103,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 60; }
 .dialog { background: #14172a; border: 1px solid var(--line); border-radius: 20px; padding: 24px; width: min(760px, 92vw); max-height: 80vh; overflow: auto; }
 .dialog h2 { margin: 0 0 16px; }
-.sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; max-height: 60vh; overflow-y: auto; }
 .src { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px; padding: 8px; cursor: pointer; text-align: left; }
 .src:hover { border-color: var(--acc); }
 .src img { width: 100%; border-radius: 8px; display: block; }
@@ -124,3 +124,4 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .tile.presenter::after { content: "Presenting"; position: absolute; right: 12px; top: 10px; background: var(--grn); color: #04210f; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; }
 
 @media (max-width: 860px) { .lobby { grid-template-columns: 1fr; overflow: auto; } .panel { position: fixed; right: 12px; top: 56px; bottom: 90px; z-index: 40; background: #14172a; } }
+.srchead { grid-column: 1 / -1; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mut); margin-top: 6px; }

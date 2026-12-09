@@ -58,7 +58,11 @@ app.whenReady().then(() => {
   let pendingSource = null;
   ipcMain.handle('sources', async () => {
     const list = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
-    return list.map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() }));
+    const own = BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId());
+    return list
+      .filter((s) => s.id.startsWith('screen:') || (s.name.trim() && !s.thumbnail.isEmpty() && s.thumbnail.getSize().width > 1 && !own.includes(s.id)))
+      .sort((a, b) => b.id.startsWith('screen:') - a.id.startsWith('screen:'))
+      .map((s) => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL() }));
   });
   ipcMain.handle('pick-source', (_e, id) => { pendingSource = id; });
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
