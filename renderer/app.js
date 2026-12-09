@@ -277,13 +277,24 @@
 
   // ---- screen share
   async function startShare() {
+    if (S.picking) return;
+    S.picking = true;
     try {
       if (window.meetforge) {
         const list = await window.meetforge.sources();
         const id = await new Promise((res) => {
-          $('sources').innerHTML = list.map((s, i) => `${i === 0 || s.screen !== list[i - 1].screen ? `<div class="srchead">${s.screen ? 'Entire screen' : 'Windows'}</div>` : ''}<button class="src" data-id="${s.id}"><img src="${s.thumb}"><span>${s.name.replace(/</g, '&lt;')}</span></button>`).join('');
+          let all = false;
+          const render = () => {
+            const shown = list.filter((s) => all || s.screen);
+            $('sources').innerHTML = shown.map((s, i) => `${i === 0 || s.screen !== shown[i - 1].screen ? `<div class="srchead">${s.screen ? 'Entire screen' : 'Windows'}</div>` : ''}<button class="src" data-id="${s.id}"><img src="${s.thumb}"><span>${s.name.replace(/</g, '&lt;')}</span></button>`).join('')
+              + (!all && list.some((s) => !s.screen) ? '<button class="srcmore" data-more="1">Share a single window instead…</button>' : '');
+          };
+          render();
           $('picker').hidden = false;
-          $('sources').onclick = (e) => { const b = e.target.closest('.src'); if (b) { $('picker').hidden = true; res(b.dataset.id); } };
+          $('sources').onclick = (e) => {
+            if (e.target.dataset.more) { all = true; render(); return; }
+            const b = e.target.closest('.src'); if (b) { $('picker').hidden = true; res(b.dataset.id); }
+          };
           $('pickCancel').onclick = () => { $('picker').hidden = true; res(null); };
         });
         if (!id) return;
@@ -294,7 +305,7 @@
       S.screen.getVideoTracks()[0].onended = stopShare;
       S.sharing = true; refreshButtons(); broadcastState();
       if (S.outTrack) S.outTrack.contentHint = 'detail';
-    } catch (e) { toast('Screen share cancelled'); }
+    } catch (e) { toast('Screen share cancelled'); } finally { S.picking = false; }
   }
   function stopShare() { if (S.screen) S.screen.getTracks().forEach((t) => t.stop()); S.screen = null; S.sharing = false; if (S.outTrack) S.outTrack.contentHint = 'motion'; refreshButtons(); broadcastState(); }
   $('bShare').onclick = () => (S.sharing ? stopShare() : startShare());
