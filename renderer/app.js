@@ -159,6 +159,8 @@
     tick++; frames++; procMs += performance.now() - t0;
   }
   setInterval(frame, 1000 / 30);
+  const rawLuma = () => { const c = mk(160, 90), g = c.getContext('2d'); g.drawImage(S.rawVideo, 0, 0, 160, 90); return Math.round(S.fx.avgLuma(g.getImageData(0, 0, 160, 90))); };
+  for (const t of [4000, 12000]) setTimeout(() => console.log(`raw camera luma @${t / 1000}s:`, S.rawVideo.videoWidth ? rawLuma() : 'no frame', '(0 = pitch black, ~100 = normal)'), t);
   setTimeout(() => { const d = ctx.getImageData(0, 0, S.out.width, S.out.height); console.log('local canvas:', JSON.stringify({ w: S.out.width, h: S.out.height, luma: Math.round(S.fx.avgLuma(d)), cam: S.cam, hasVideo: S.hasVideo })); }, 6000);
   setInterval(() => {
     fpsText = `${frames} fps · ${(procMs / Math.max(frames, 1)).toFixed(1)} ms/frame${S.effect !== 'none' ? ' · WASM' : ''}`;
