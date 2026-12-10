@@ -195,11 +195,13 @@
     NotAllowedError: 'permission denied — allow camera access in the OS privacy settings (Windows: Settings → Privacy → Camera → allow desktop apps)',
     NotReadableError: 'camera is in use by another app (close Teams/Zoom/browser tabs using it)',
     NotFoundError: 'no camera detected',
+    InsecureContext: 'open MeetForge as the desktop app (a plain http:// page cannot use the camera)',
     OverconstrainedError: 'camera does not support the requested resolution',
   };
   // Camera and mic are requested separately so a failure of one never loses the other.
   async function getMedia() {
     const tracks = []; S.mediaErrors = {};
+    if (!navigator.mediaDevices) { S.mediaErrors.video = { name: 'InsecureContext', message: 'camera needs the MeetForge desktop app (or https/localhost), not a plain http:// page' }; return null; }
     const attempts = [['video', [{ video: { width: { ideal: 1280 }, height: { ideal: 720 } } }, { video: true }]],
       ['audio', [{ audio: { echoCancellation: true, noiseSuppression: false } }, { audio: true }]]];
     for (const [kind, list] of attempts) {
@@ -234,7 +236,8 @@
       }
       if (S.audioTrack) watchAudio('local', new MediaStream([S.audioTrack]), (l) => { $('meterBar').style.height = Math.min(100, l * 400) + '%'; if (S.joined) setSpeaking('local', S.mic && l > 0.04); });
     }
-    if (!S.hasVideo) { S.cam = false; { const e = S.mediaErrors && S.mediaErrors.video; toast('Camera unavailable: ' + ((e && (MEDIA_ERR[e.name] || e.name + ' ' + e.message)) || 'no camera detected')); } }
+    if (!S.hasVideo) { S.cam = false; { const e = S.mediaErrors && S.mediaErrors.video; const win = S.info && S.info.platform === 'win32' && S.info.camera === 'denied';
+      toast('Camera unavailable: ' + (win ? 'Windows is blocking camera access — Settings → Privacy & security → Camera → turn on "Let desktop apps access your camera", then restart MeetForge' : (e && (MEDIA_ERR[e.name] || e.name + ' ' + e.message)) || 'no camera detected') + (S.info && S.info.camera ? ` [OS camera access: ${S.info.camera}]` : '')); } }
     if (!S.hasAudio) S.mic = false;
     S.outStream = S.out.captureStream(30);
     S.outTrack = S.outStream.getVideoTracks()[0];

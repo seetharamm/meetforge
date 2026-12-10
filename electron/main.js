@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, protocol, net } = require('electron');
+const { app, BrowserWindow, systemPreferences, session, desktopCapturer, ipcMain, protocol, net } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -77,7 +77,9 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('wasm', () => fs.readFileSync(path.join(__dirname, '..', 'wasm', 'effects.wasm')));
-  ipcMain.handle('info', () => ({ port: PORT, addresses: lanAddresses() }));
+  ipcMain.handle('info', () => ({ port: PORT, addresses: lanAddresses(), platform: process.platform, camera: systemPreferences.getMediaAccessStatus('camera'), mic: systemPreferences.getMediaAccessStatus('microphone') }));
+  // macOS shows its own prompt; Windows has none (access is controlled in Settings → Privacy).
+  if (process.platform === 'darwin') { systemPreferences.askForMediaAccess('camera').catch(() => {}); systemPreferences.askForMediaAccess('microphone').catch(() => {}); }
   createWindow();
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
