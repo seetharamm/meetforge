@@ -91,7 +91,7 @@
     return true;
   }
 
-  const toast = (t) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600); };
+  const toast = (t) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), Math.max(2600, t.length * 70)); };
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
   const hue = (n) => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
 
@@ -191,12 +191,24 @@
   }
   $('lNc').onclick = $('bNc').onclick = toggleNc;
 
+  const MEDIA_ERR = {
+    NotAllowedError: 'permission denied — allow camera access in the OS privacy settings (Windows: Settings → Privacy → Camera → allow desktop apps)',
+    NotReadableError: 'camera is in use by another app (close Teams/Zoom/browser tabs using it)',
+    NotFoundError: 'no camera detected',
+    OverconstrainedError: 'camera does not support the requested resolution',
+  };
+  // Camera and mic are requested separately so a failure of one never loses the other.
   async function getMedia() {
-    const tries = [{ video: { width: 1280, height: 720 }, audio: { echoCancellation: true, noiseSuppression: false } }, { audio: true }, { video: true }];
-    for (const c of tries) {
-      try { return await navigator.mediaDevices.getUserMedia(c); } catch { /* try next */ }
+    const tracks = []; S.mediaErrors = {};
+    const attempts = [['video', [{ video: { width: { ideal: 1280 }, height: { ideal: 720 } } }, { video: true }]],
+      ['audio', [{ audio: { echoCancellation: true, noiseSuppression: false } }, { audio: true }]]];
+    for (const [kind, list] of attempts) {
+      for (const c of list) {
+        try { tracks.push(...(await navigator.mediaDevices.getUserMedia(c)).getTracks()); delete S.mediaErrors[kind]; break; }
+        catch (e) { S.mediaErrors[kind] = e; console.error(kind, e.name, e.message); }
+      }
     }
-    return null;
+    return tracks.length ? new MediaStream(tracks) : null;
   }
 
   async function init() {
@@ -222,7 +234,7 @@
       }
       if (S.audioTrack) watchAudio('local', new MediaStream([S.audioTrack]), (l) => { $('meterBar').style.height = Math.min(100, l * 400) + '%'; if (S.joined) setSpeaking('local', S.mic && l > 0.04); });
     }
-    if (!S.hasVideo) { S.cam = false; toast('No camera found — joining with an avatar'); }
+    if (!S.hasVideo) { S.cam = false; { const e = S.mediaErrors && S.mediaErrors.video; toast('Camera unavailable: ' + ((e && (MEDIA_ERR[e.name] || e.name + ' ' + e.message)) || 'no camera detected')); } }
     if (!S.hasAudio) S.mic = false;
     S.outStream = S.out.captureStream(30);
     S.outTrack = S.outStream.getVideoTracks()[0];

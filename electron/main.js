@@ -54,6 +54,8 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) =>
     cb(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'].includes(perm)));
 
+  session.defaultSession.setPermissionCheckHandler((_wc, perm) => ['media', 'display-capture', 'fullscreen'].includes(perm));
+
   // Screen share: let the renderer pick a source via IPC, fall back to the first screen.
   let pendingSource = null;
   ipcMain.handle('sources', async () => {
