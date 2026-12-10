@@ -160,6 +160,23 @@
   }
   setInterval(frame, 1000 / 30);
   const rawLuma = () => { const c = mk(160, 90), g = c.getContext('2d'); g.drawImage(S.rawVideo, 0, 0, 160, 90); return Math.round(S.fx.avgLuma(g.getImageData(0, 0, 160, 90))); };
+  // Some webcam drivers return black frames at 720p; if so, retry with other resolutions.
+  async function rescueBlackCamera() {
+    if (!S.hasVideo || !S.rawVideo.videoWidth || rawLuma() > 12) return;
+    const ladder = [{ width: 640, height: 480 }, { width: 960, height: 540 }, {}];
+    for (const size of ladder) {
+      try {
+        S.rawVideo.srcObject?.getTracks().forEach((t) => t.stop());
+        const st = await navigator.mediaDevices.getUserMedia({ video: size });
+        S.rawVideo.srcObject = st; await S.rawVideo.play();
+        await new Promise((r) => setTimeout(r, 1500));
+        console.log('camera retry', JSON.stringify(size), 'luma:', rawLuma());
+        if (rawLuma() > 12) { toast('Camera was returning black frames; switched resolution'); return; }
+      } catch (e) { console.log('camera retry failed:', e.name, e.message); }
+    }
+    toast('Camera is returning black frames — check the privacy shutter/key or close other apps using it');
+  }
+  setTimeout(rescueBlackCamera, 3500);
   for (const t of [4000, 12000]) setTimeout(() => console.log(`raw camera luma @${t / 1000}s:`, S.rawVideo.videoWidth ? rawLuma() : 'no frame', '(0 = pitch black, ~100 = normal)'), t);
   setTimeout(() => { const d = ctx.getImageData(0, 0, S.out.width, S.out.height); console.log('local canvas:', JSON.stringify({ w: S.out.width, h: S.out.height, luma: Math.round(S.fx.avgLuma(d)), cam: S.cam, hasVideo: S.hasVideo })); }, 6000);
   setInterval(() => {
