@@ -43,6 +43,8 @@ function createWindow() {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
+  // Mirror renderer console output into the terminal so camera problems are visible.
+  win.webContents.on('console-message', (e) => console.log('[renderer]', e.message));
   win.loadURL('app://meetforge/renderer/index.html');
 }
 

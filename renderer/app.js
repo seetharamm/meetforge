@@ -224,7 +224,10 @@
     $('name').value = saved.name || ''; $('room').value = saved.room || '';
     $('server').value = saved.server || `ws://localhost:${info.port}`;
 
+    console.log('MeetForge diag:', JSON.stringify({ os: info.platform, osCamera: info.camera, osMic: info.mic, secure: window.isSecureContext, hasMediaDevices: !!navigator.mediaDevices }));
+    if (navigator.mediaDevices) console.log('devices:', JSON.stringify((await navigator.mediaDevices.enumerateDevices()).map((d) => d.kind + ':' + (d.label || '(no label)'))));
     S.raw = await getMedia();
+    if (S.mediaErrors) for (const [k, e] of Object.entries(S.mediaErrors)) console.log(`${k} error:`, e.name, e.message);
     if (S.raw) {
       const v = S.raw.getVideoTracks()[0], a = S.raw.getAudioTracks()[0];
       S.hasVideo = !!v; S.hasAudio = !!a; S.audioTrack = a || null;
