@@ -159,6 +159,7 @@
     tick++; frames++; procMs += performance.now() - t0;
   }
   setInterval(frame, 1000 / 30);
+  setTimeout(() => { const d = ctx.getImageData(0, 0, S.out.width, S.out.height); console.log('local canvas:', JSON.stringify({ w: S.out.width, h: S.out.height, luma: Math.round(S.fx.avgLuma(d)), cam: S.cam, hasVideo: S.hasVideo })); }, 6000);
   setInterval(() => {
     fpsText = `${frames} fps · ${(procMs / Math.max(frames, 1)).toFixed(1)} ms/frame${S.effect !== 'none' ? ' · WASM' : ''}`;
     $('fps').textContent = fpsText; frames = 0; procMs = 0;
@@ -402,13 +403,15 @@
     S.outStream.getTracks().forEach((t) => pc.addTrack(t, S.outStream));
     pc.onicecandidate = (e) => e.candidate && sig({ type: 'signal', to: id, data: { ice: e.candidate } });
     pc.ontrack = (e) => {
+      console.log(`track from ${p.name}:`, e.track.kind, e.track.readyState);
       const stream = e.streams[0];
       if (p.media.srcObject !== stream) {
         p.media.srcObject = stream; p.tile.querySelector('.waiting')?.remove();
         watchAudio(id, stream, (l) => setSpeaking(id, p.mic !== false && l > 0.04));
       }
     };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') toast(`Connection to ${p.name} failed`); };
+    pc.oniceconnectionstatechange = () => console.log(`ice[${p.name}]:`, pc.iceConnectionState);
+    pc.onconnectionstatechange = () => { console.log(`pc[${p.name}]:`, pc.connectionState); if (pc.connectionState === 'failed') toast(`Connection to ${p.name} failed`); };
     p.pc = pc; p.chain = Promise.resolve();
     return p;
   }

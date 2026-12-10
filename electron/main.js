@@ -13,6 +13,8 @@ let server;
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
+// Real LAN IPs in ICE candidates; mDNS-obfuscated ones often fail to resolve between machines (especially on Windows).
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const MIME = {
