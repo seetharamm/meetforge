@@ -18,7 +18,9 @@
     out: $('previewCanvas'), outStream: null, fx: null, name: '', ws: null, myId: null,
     peers: new Map(), joined: false, startedAt: 0, lightWarned: false,
   };
-  S.rawVideo.muted = true; S.rawVideo.playsInline = true;
+  S.rawVideo.muted = true; S.rawVideo.playsInline = true; S.rawVideo.autoplay = true;
+  // Attached (but invisible) so Windows keeps decoding frames; detached video elements can stay blank there.
+  for (const v of [S.rawVideo, S.screenVideo]) { v.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0'; document.body.appendChild(v); }
   S.screenVideo.muted = true; S.screenVideo.playsInline = true;
   const ctx = S.out.getContext('2d', { willReadFrequently: true });
 
@@ -231,9 +233,15 @@
     if (S.raw) {
       const v = S.raw.getVideoTracks()[0], a = S.raw.getAudioTracks()[0];
       S.hasVideo = !!v; S.hasAudio = !!a; S.audioTrack = a || null;
-      if (v) { S.rawVideo.srcObject = new MediaStream([v]); await S.rawVideo.play().catch(() => {}); }
+      if (v) {
+        S.rawVideo.srcObject = new MediaStream([v]);
+        await S.rawVideo.play().catch((e) => console.log('video play() failed:', e.name, e.message));
+        console.log('video track:', JSON.stringify({ state: v.readyState, muted: v.muted, enabled: v.enabled, settings: v.getSettings() }));
+        setTimeout(() => console.log('video element:', JSON.stringify({ w: S.rawVideo.videoWidth, h: S.rawVideo.videoHeight, ready: S.rawVideo.readyState, paused: S.rawVideo.paused, trackMuted: v.muted, trackState: v.readyState })), 2500);
+        v.onmute = () => console.log('video track muted'); v.onended = () => console.log('video track ended');
+      }
       if (a) {
-        const clean = await setupNoise(a);
+        const clean = await Promise.race([setupNoise(a), new Promise((r) => setTimeout(() => { console.log('noise setup timed out'); r(null); }, 8000))]);
         if (clean) S.audioTrack = clean;
         else a.applyConstraints({ noiseSuppression: true }).catch(() => {});
       }
